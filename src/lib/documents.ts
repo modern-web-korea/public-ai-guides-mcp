@@ -26,7 +26,7 @@ export type DocumentMeta = {
   docKey: string;
   title: string;
   publisher: string;
-  /** YYYY-MM, YYYY or "" */
+  /** YYYY-MM-DD, YYYY-MM, YYYY or "": as precise as the institution's own page confirms */
   published: string;
   topics: string[];
   officialUrl: string;
@@ -77,9 +77,24 @@ export function pdfAccess(rightsStatus: string, storagePath: string | null | und
   return "ok";
 }
 
+/** How many days, counting the day of publication, a document carries the NEW badge. */
+export const NEW_DAYS = 7;
+
+/** The calendar date in Korea, YYYY-MM-DD, whatever time zone the server runs in. */
+export function koreaDate(now: number): string {
+  return new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Published within the last NEW_DAYS days. A date without a day is never new: its age is unknown. */
+export function isNewDocument(published: string, today: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(published)) return false;
+  const age = (Date.parse(today) - Date.parse(published)) / 86_400_000;
+  return age >= 0 && age < NEW_DAYS;
+}
+
 export function sortDocuments(docs: DocumentMeta[], sort: string): DocumentMeta[] {
   const byLatest = (a: DocumentMeta, b: DocumentMeta) => {
-    // Undated documents go last.
+    // Undated documents go last; within a month, a date without a day follows the full dates.
     if (a.published !== b.published) {
       if (!a.published) return 1;
       if (!b.published) return -1;
