@@ -6,8 +6,11 @@ import { processResultsWithText, type SearchHitWithText } from "./search";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/llamacloud";
 
-// Changed for this repository: the site lists its three index ids here.
-const INDEX_IDS = (process.env["LLAMACLOUD_INDEX_IDS"] ?? "index-1,index-2,index-3").split(",");
+// Changed for this repository: the site lists its index ids here. Without any, searches fail.
+const INDEX_IDS = (process.env["LLAMACLOUD_INDEX_IDS"] ?? "")
+  .split(",")
+  .map((id) => id.trim())
+  .filter(Boolean);
 
 // Measured on real questions: 20 per index missed pages that hold the answer; 40 finds them.
 const TOP_K = 40;
