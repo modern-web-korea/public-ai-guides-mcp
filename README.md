@@ -55,7 +55,7 @@ bun run typecheck
 
 ## 조직용 MCP 컨설팅과 구축
 
-모던웹연구소는 러버블(Lovable) 파트너입니다. 사내 문서나 업무 시스템을 AI 앱에 연결하려는 조직을 위해 이와 비슷한 MCP의 컨설팅과 구축을 제공합니다. 자세한 내용은 [서비스 안내](https://www.modernweblabs.com/ko/services/ai-engineering-consulting)에서 확인하거나 아래 문의처로 연락해 주세요.
+모던웹연구소는 러버블 솔루션 파트너(Lovable Solution Partner)입니다. 사내 문서나 업무 시스템을 AI 앱에 연결하려는 조직을 위해 이와 비슷한 MCP의 컨설팅과 구축을 제공합니다. 자세한 내용은 [서비스 안내](https://www.modernweblabs.com/ko/services/ai-engineering-consulting)에서 확인하거나 아래 문의처로 연락해 주세요.
 
 ## 라이선스
 
