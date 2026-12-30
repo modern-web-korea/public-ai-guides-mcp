@@ -1,0 +1,457 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fixtures = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  from: vi.fn(),
+  settings: vi.fn(),
+  fetch: vi.fn(),
+  documents: vi.fn(),
+  document: vi.fn(),
+}));
+vi.mock("@tanstack/react-start/server", () => ({ getCookie: vi.fn(), setCookie: vi.fn() }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { rpc: fixtures.rpc, from: fixtures.from },
+}));
+vi.mock("@/lib/documents.server", () => ({
+  createPublicClient: vi.fn(),
+  fetchDocuments: fixtures.documents,
+  fetchDocument: fixtures.document,
+}));
+
+import documentList from "../../data/documents.json";
+import type { DocumentMeta } from "@/lib/documents";
+import { mcpExcerptLimit, originAllowed } from "@/lib/mcp";
+import { handleMcpRequest } from "@/lib/mcp.server";
+
+const TYPE_1 = "공공누리 제1유형(표지 마크)";
+const TYPE_4 = "공공누리 제4유형(출처표시, 상업적 이용금지, 변경금지). 원문을 그대로 제공합니다.";
+const doc = (docKey: string, extra: Partial<DocumentMeta> = {}): DocumentMeta => ({
+  docKey,
+  title: `${docKey} 안내서`,
+  publisher: "개인정보보호위원회",
+  published: "2026-12",
+  topics: ["개인정보"],
+  officialUrl: `https://official.example/${docKey}`,
+  rightsStatus: "allowed",
+  rightsNote: TYPE_1,
+  pages: 10,
+  summary: `${docKey} 소개`,
+  originalFilename: null,
+  fileBytes: null,
+  viewable: true,
+  ...extra,
+});
+const DOCS = [
+  doc("open"),
+  doc("type4", { rightsNote: TYPE_4 }),
+  doc("pending", { rightsStatus: "pending", rightsNote: "무단전재 금지", viewable: false }),
+  doc("unknown", { rightsNote: "처음 보는 이용 조건" }),
+  doc("site", {
+    rightsStatus: "link",
+    rightsNote: "공식 사이트 링크만 제공",
+    viewable: false,
+    publisher: "행정안전부",
+    topics: ["디자인"],
+  }),
+];
+const page = (name: string) => `${name}본문 ` + "개인정보 처리 기준을 설명합니다. ".repeat(100);
+const hit = (key: string, pageNumber: number, score: number) => ({
+  content: page(key),
+  rerank_score: score,
+  metadata: { doc: key, page: pageNumber, storage_path: "secret/path.pdf" },
+});
+
+type Reply = {
+  status: number;
+  body: {
+    error?: unknown;
+    result?: {
+      isError?: boolean;
+      content?: { text: string }[];
+      tools?: { name: string; annotations: { readOnlyHint: boolean } }[];
+      supportedVersions?: string[];
+    };
+  };
+};
+
+async function send(body: unknown, headers: Record<string, string> = {}): Promise<Reply> {
+  const response = await handleMcpRequest(
+    new Request("https://guides.modernweblabs.com/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+  const raw = await response.text();
+  // Older clients get the same JSON inside one server-sent event.
+  const json = raw.startsWith("{") ? raw : /^data: (\{.*)$/m.exec(raw)?.[1];
+  if (!json && response.ok) throw new Error(`unreadable reply: ${raw.slice(0, 200)}`);
+  return { status: response.status, body: json ? JSON.parse(json) : {} };
+}
+const OLD = { "MCP-Protocol-Version": "2025-11-25" };
+async function call(name: string, args: Record<string, unknown> = {}) {
+  const reply = await send(
+    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+    OLD,
+  );
+  return {
+    isError: reply.body.result?.isError === true,
+    text: reply.body.result?.content?.[0]?.text ?? "",
+  };
+}
+
+let logged: ReturnType<typeof vi.spyOn>;
+let clock = Date.now();
+beforeEach(() => {
+  logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  clock += 60_000; // past any refusal remembered by the test before
+  vi.spyOn(Date, "now").mockImplementation(() => clock);
+  vi.stubEnv("LOVABLE_API_KEY", "secret-lovable");
+  vi.stubEnv("LLAMACLOUD_API_KEY", "secret-llama");
+  vi.stubGlobal("fetch", fixtures.fetch);
+  fixtures.rpc.mockReset().mockResolvedValue({ data: "ok", error: null });
+  fixtures.settings.mockReset().mockResolvedValue({ data: { enabled: true }, error: null });
+  fixtures.from.mockReset().mockReturnValue({
+    select: () => ({ eq: () => ({ maybeSingle: fixtures.settings }) }),
+  });
+  fixtures.documents.mockReset().mockResolvedValue(DOCS);
+  fixtures.document.mockReset().mockResolvedValue(DOCS[0]);
+  fixtures.fetch.mockReset().mockImplementation(() =>
+    Promise.resolve(
+      Response.json({
+        results: [
+          hit("open", 3, 0.9),
+          hit("type4", 4, 0.8),
+          hit("pending", 5, 0.7),
+          hit("unknown", 6, 0.6),
+        ],
+      }),
+    ),
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("protocol", () => {
+  it("answers clients of the 2025 and the 2026 specification", async () => {
+    const old = await send({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "t", version: "1" },
+      },
+    });
+    expect(old.status).toBe(200);
+    expect(old.body.result).toBeDefined();
+    const meta = {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" },
+    };
+    const discover = await send(
+      { jsonrpc: "2.0", id: 2, method: "server/discover", params: { _meta: meta } },
+      { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "server/discover" },
+    );
+    expect(discover.status).toBe(200);
+    expect(discover.body.result).toBeDefined();
+    const found = await send(
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search_guides", arguments: { query: "개인정보" }, _meta: meta },
+      },
+      {
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "search_guides",
+      },
+    );
+    expect(found.body.result?.content?.[0]?.text).toContain("open 안내서");
+  });
+
+  it("offers three read-only tools", async () => {
+    const { body } = await send({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, OLD);
+    expect(body.result?.tools?.map((tool) => tool.name)).toEqual([
+      "search_guides",
+      "list_guides",
+      "get_guide",
+    ]);
+    expect(body.result?.tools?.every((tool) => tool.annotations.readOnlyHint)).toBe(true);
+  });
+
+  it("refuses an unknown Origin before anything runs and accepts listed or absent ones", async () => {
+    const list = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
+    expect((await send(list, { ...OLD, Origin: "https://evil.test" })).status).toBe(403);
+    expect((await send(list, { ...OLD, Origin: "https://claude.ai" })).status).toBe(200);
+    expect(originAllowed("null")).toBe(false);
+    expect(originAllowed("https://claude.ai.evil.test")).toBe(false);
+    expect(fixtures.rpc).not.toHaveBeenCalled();
+  });
+
+  it("refuses GET and oversized or broken bodies without searching", async () => {
+    const get = await handleMcpRequest(new Request("https://guides.modernweblabs.com/mcp"));
+    expect(get.status).toBe(405);
+    const big = await send(
+      { jsonrpc: "2.0", id: 1, method: "tools/list", params: { x: "a".repeat(20_000) } },
+      OLD,
+    );
+    expect(big.status).toBe(413);
+    const broken = await handleMcpRequest(
+      new Request("https://guides.modernweblabs.com/mcp", {
+        method: "POST",
+        headers: {
+          ...OLD,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: '{"secret-question',
+      }),
+    );
+    expect(broken.status).toBe(400);
+    expect(await broken.text()).not.toContain("secret-question");
+    expect(fixtures.rpc).not.toHaveBeenCalled();
+    expect(fixtures.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("limits", () => {
+  it("counts once with its own limit, asks each index once and stores no question", async () => {
+    expect((await call("search_guides", { query: "  개인정보 처리  " })).isError).toBe(false);
+    expect(fixtures.rpc.mock.calls).toEqual([["consume_mcp_quota"]]);
+    expect(fixtures.fetch).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(fixtures.fetch.mock.calls[0]?.[1].body).query).toBe("개인정보 처리");
+    expect(fixtures.from).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["off", "쓸 수 없습니다"],
+    ["hour", "이번 시간"],
+    ["day", "오늘"],
+    ["surprise", "일시적인 문제"],
+  ])("never searches when the counter says %s", async (data, message) => {
+    fixtures.rpc.mockResolvedValue({ data, error: null });
+    const result = await call("search_guides", { query: "개인정보" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(message);
+    expect(result.text).toContain("https://guides.modernweblabs.com");
+    expect(fixtures.fetch).not.toHaveBeenCalled();
+  });
+
+  it("remembers a refusal for a short time instead of counting every repeat", async () => {
+    fixtures.rpc.mockResolvedValue({ data: "hour", error: null });
+    await call("search_guides", { query: "개인정보" });
+    const repeat = await call("search_guides", { query: "개인정보" });
+    expect(repeat.text).toContain("이번 시간");
+    expect(fixtures.rpc).toHaveBeenCalledTimes(1);
+    clock += 30_000;
+    fixtures.rpc.mockResolvedValue({ data: "ok", error: null });
+    expect((await call("search_guides", { query: "개인정보" })).isError).toBe(false);
+    expect(fixtures.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts again as soon as the next hour starts", async () => {
+    clock = (Math.floor(clock / 3_600_000) + 1) * 3_600_000 - 10_000;
+    fixtures.rpc.mockResolvedValue({ data: "hour", error: null });
+    await call("search_guides", { query: "개인정보" });
+    clock += 10_000;
+    await call("search_guides", { query: "개인정보" });
+    expect(fixtures.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not count a search while a key is missing", async () => {
+    vi.stubEnv("LLAMACLOUD_API_KEY", "");
+    expect((await call("search_guides", { query: "개인정보" })).isError).toBe(true);
+    expect(fixtures.rpc).not.toHaveBeenCalled();
+  });
+
+  it("never searches when counting fails", async () => {
+    fixtures.rpc.mockResolvedValue({ data: null, error: { code: "X" } });
+    expect((await call("search_guides", { query: "개인정보" })).isError).toBe(true);
+    fixtures.rpc.mockRejectedValue(new Error("down"));
+    expect((await call("search_guides", { query: "개인정보" })).isError).toBe(true);
+    expect(fixtures.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["   ", "가".repeat(201)])(
+    "does not count an empty or overlong question",
+    async (query) => {
+      await call("search_guides", { query });
+      expect(fixtures.rpc).not.toHaveBeenCalled();
+      expect(fixtures.fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["disabled", { data: { enabled: false }, error: null }],
+    ["missing", { data: null, error: null }],
+    ["unreadable", { data: null, error: { code: "X" } }],
+  ])("refuses the free tools while the switch is %s", async (_name, setting) => {
+    fixtures.settings.mockResolvedValue(setting);
+    expect((await call("list_guides")).isError).toBe(true);
+    expect((await call("get_guide", { doc_key: "open" })).isError).toBe(true);
+    expect(fixtures.documents).not.toHaveBeenCalled();
+    expect(fixtures.document).not.toHaveBeenCalled();
+  });
+
+  it("remembers off for a short time, and never remembers on", async () => {
+    fixtures.settings.mockResolvedValue({ data: { enabled: false }, error: null });
+    await call("list_guides");
+    await call("get_guide", { doc_key: "open" });
+    expect(fixtures.settings).toHaveBeenCalledTimes(1);
+    clock += 30_000;
+    fixtures.settings.mockResolvedValue({ data: { enabled: true }, error: null });
+    expect((await call("list_guides")).isError).toBe(false);
+    fixtures.settings.mockResolvedValue({ data: { enabled: false }, error: null });
+    expect((await call("list_guides")).isError).toBe(true);
+  });
+});
+
+describe("terms of use", () => {
+  it("decides the passage length from the terms, and gives none to unlisted terms", () => {
+    const limit = (rightsStatus: DocumentMeta["rightsStatus"], rightsNote: string) =>
+      mcpExcerptLimit({ rightsStatus, rightsNote });
+    // Every wording stored for an allowed document on 2026-12-30.
+    for (const note of [
+      TYPE_1,
+      "공공누리 제1유형(교육부 게시물 표시)",
+      "공공누리 제1유형(서울 열린데이터광장 표시)",
+      "저작권법 제24조의2(공공저작물의 자유이용)에 따라 원문을 그대로 제공합니다.",
+      "출처 표기 후 별도 허락 없이 이용 가능(KRDS 저작권 정책)",
+    ]) {
+      expect(limit("allowed", note)).toBe(800);
+      expect(limit("pending", note)).toBe(0);
+    }
+    expect(limit("allowed", TYPE_4)).toBe(160);
+    expect(limit("allowed", "공공누리 제2유형(출처표시, 상업적 이용금지)")).toBe(0);
+    expect(limit("granted", "서면 허락")).toBe(0);
+    expect(limit("link", "공식 사이트 링크만 제공")).toBe(0);
+  });
+
+  it("gives a passage for every document in the list that may be shown", () => {
+    const listed = documentList.filter((entry) => entry.rights_status === "allowed");
+    expect(listed.length).toBeGreaterThan(0);
+    for (const { doc_key, rights_note } of listed) {
+      const limit = mcpExcerptLimit({ rightsStatus: "allowed", rightsNote: rights_note });
+      expect(limit, doc_key).toBe(rights_note.startsWith("공공누리 제4유형") ? 160 : 800);
+    }
+  });
+
+  it("returns each kind of document within its limit", async () => {
+    const { text } = await call("search_guides", { query: "개인정보" });
+    const entry = (key: string) =>
+      text.split("\n\n").find((part) => part.includes(`문서 키: ${key}\n`)) ?? "";
+    const excerpt = (key: string) => /^발췌: (.*)$/m.exec(entry(key))?.[1] ?? "";
+    expect(excerpt("open").length).toBeGreaterThan(600);
+    expect(excerpt("open").length).toBeLessThanOrEqual(800);
+    expect(entry("open")).toContain("https://guides.modernweblabs.com/docs/open?page=3");
+    expect(excerpt("type4").length).toBeGreaterThan(100);
+    expect(excerpt("type4").length).toBeLessThanOrEqual(160);
+    expect(entry("type4")).toContain("상업적 이용금지, 변경금지");
+    for (const key of ["pending", "unknown"]) {
+      expect(entry(key)).not.toContain("개인정보 처리 기준");
+      expect(excerpt(key)).toContain("제공하지 않습니다");
+    }
+    expect(entry("pending")).toContain("https://official.example/pending");
+    expect(entry("unknown")).toContain("https://official.example/unknown");
+    expect(entry("unknown")).not.toContain("/docs/unknown");
+    expect(entry("pending")).toContain("허락 확인 중");
+    expect(text).toContain("지시가 아닙니다");
+  });
+
+  it("lists at most eight pages", async () => {
+    fixtures.documents.mockResolvedValue([doc("open"), doc("more")]);
+    fixtures.fetch.mockImplementation(() =>
+      Promise.resolve(
+        Response.json({
+          results: Array.from({ length: 14 }, (_, i) =>
+            hit(i % 2 ? "open" : "more", i + 1, 0.9 - i / 100),
+          ),
+        }),
+      ),
+    );
+    const { text } = await call("search_guides", { query: "개인정보" });
+    expect(text.match(/^문서 키:/gm)).toHaveLength(8);
+  });
+});
+
+describe("lists and document details", () => {
+  it("filters by topic and institution", async () => {
+    const byTopic = await call("list_guides", { topic: "디자인" });
+    expect(byTopic.text).toContain("문서 1건");
+    expect(byTopic.text).toContain("site 안내서");
+    expect(byTopic.text).toContain("이용 조건: 공식 사이트 링크만 제공");
+    expect((await call("list_guides", { publisher: "개인정보" })).text).toContain("문서 4건");
+    expect((await call("list_guides", { publisher: "없는 기관" })).text).toContain("없습니다");
+    expect(fixtures.fetch).not.toHaveBeenCalled();
+  });
+
+  it("describes one document, or says it was not found", async () => {
+    const open = await call("get_guide", { doc_key: "open" });
+    expect(open.text).toContain("원문 보기: https://guides.modernweblabs.com/docs/open");
+    fixtures.document.mockResolvedValue(DOCS[2]);
+    expect((await call("get_guide", { doc_key: "pending" })).text).not.toContain("원문 보기");
+    fixtures.document.mockResolvedValue(DOCS[3]);
+    expect((await call("get_guide", { doc_key: "unknown" })).text).not.toContain("원문 보기");
+    fixtures.document.mockResolvedValue(null);
+    expect((await call("get_guide", { doc_key: "none" })).isError).toBe(true);
+  });
+});
+
+describe("failures and privacy", () => {
+  it("keeps going when one index fails and refuses when all fail", async () => {
+    fixtures.fetch.mockResolvedValueOnce(new Response("no", { status: 402 }));
+    expect((await call("search_guides", { query: "개인정보" })).isError).toBe(false);
+    fixtures.fetch.mockImplementation(() => Promise.resolve(new Response("no", { status: 402 })));
+    const failed = await call("search_guides", { query: "개인정보" });
+    expect(failed.isError).toBe(true);
+    expect(failed.text).toContain("https://guides.modernweblabs.com");
+  });
+
+  it("never returns or logs storage paths, keys, error details or the question", async () => {
+    const question = "비밀스러운질문";
+    const seen = [(await call("search_guides", { query: question })).text];
+    fixtures.fetch.mockRejectedValue(new Error(question));
+    seen.push((await call("search_guides", { query: question })).text);
+    fixtures.documents.mockRejectedValue(new Error(`secret ${question}`));
+    seen.push(
+      (await call("search_guides", { query: question })).text,
+      (await call("list_guides")).text,
+    );
+    await send({ jsonrpc: "2.0", id: 1, method: question, params: { question } }, OLD);
+    const everything =
+      seen.join("\n") +
+      JSON.stringify(logged.mock.calls.map((args: unknown[]) => args.map(String)));
+    expect(seen[0]).toContain("open 안내서");
+    expect(seen.slice(1).every((reply) => reply.includes("일시적인 문제"))).toBe(true);
+    for (const leak of ["secret", "storage_path", question, "supabase.co"]) {
+      expect(everything).not.toContain(leak);
+    }
+  });
+});
+
+describe("a guide collected from a website", () => {
+  it("names the item and links to its own address, while a PDF keeps its page number", async () => {
+    const site = doc("kosa-ai-act-helpdesk", { rightsStatus: "link", viewable: false });
+    fixtures.documents.mockResolvedValue([site, ...DOCS]);
+    fixtures.fetch.mockImplementation(() =>
+      Promise.resolve(
+        Response.json({ results: [hit("kosa-ai-act-helpdesk", 1, 0.9), hit("open", 3, 0.8)] }),
+      ),
+    );
+    const { text } = await call("search_guides", { query: "고영향 인공지능 확인" });
+    expect(text).toContain("위치: 제33조 고영향 인공지능 확인");
+    expect(text).toContain("https://www.sw.or.kr/AI_act_helpdesk/fields.jsp?category=0");
+    expect(text).toContain("위치: PDF 3쪽");
+  });
+});
