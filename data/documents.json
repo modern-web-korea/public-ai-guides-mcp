@@ -1,5 +1,25 @@
 [
   {
+    "doc_key": "nia-ai-data-guide-2026-12",
+    "rights_status": "pending",
+    "rights_note": "무단전재 금지, 가공·인용 시 출처 표시(판권 문구)"
+  },
+  {
+    "doc_key": "msit-high-impact-cert-2026-12",
+    "rights_status": "allowed",
+    "rights_note": "공공누리 제1유형(과학기술정보통신부 첨부파일 표시)"
+  },
+  {
+    "doc_key": "gov-ai-agent-call-2026-12",
+    "rights_status": "allowed",
+    "rights_note": "공공누리 제1유형(과학기술정보통신부 첨부파일 표시)"
+  },
+  {
+    "doc_key": "moel-ai-ethics-2026-12",
+    "rights_status": "allowed",
+    "rights_note": "저작권법 제24조의2(공공저작물의 자유이용)에 따라 원문을 그대로 제공합니다."
+  },
+  {
     "doc_key": "kosa-ai-act-helpdesk",
     "rights_status": "link",
     "rights_note": "공식 사이트 링크로 안내(협회 저작권정책: 무단 복제·배포 금지)"
