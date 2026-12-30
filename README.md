@@ -53,6 +53,10 @@ bun run typecheck
 - **주소:** `src/lib/seo.ts`의 `SITE_URL`과 `src/lib/mcp.ts`의 `MCP_ALLOWED_ORIGINS`를 바꿉니다.
 - **환경 변수:** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LOVABLE_API_KEY`, `LLAMACLOUD_API_KEY`, `LLAMACLOUD_INDEX_IDS`(쉼표로 구분)입니다.
 
+## 조직용 MCP 컨설팅과 구축
+
+모던웹연구소는 러버블(Lovable) 파트너입니다. 사내 문서나 업무 시스템을 AI 앱에 연결하려는 조직을 위해 이와 비슷한 MCP의 컨설팅과 구축을 제공합니다. 자세한 내용은 [서비스 안내](https://www.modernweblabs.com/ko/services/ai-engineering-consulting)에서 확인하거나 아래 문의처로 연락해 주세요.
+
 ## 라이선스
 
 코드는 [MIT 라이선스](LICENSE)로 공개합니다. 다음은 MIT 라이선스에 포함되지 않습니다.
@@ -63,4 +67,4 @@ bun run typecheck
 
 ## 문의
 
-오류나 보안 문제는 admin@bora.codes로 알려 주세요. 운영 코드를 먼저 고친 뒤 공개본을 다시 만들기 때문에 PR은 바로 병합하지 않습니다.
+오류나 보안 문제, 컨설팅 문의는 admin@bora.codes로 알려 주세요. 운영 코드를 먼저 고친 뒤 공개본을 다시 만들기 때문에 PR은 바로 병합하지 않습니다.
