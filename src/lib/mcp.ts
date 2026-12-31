@@ -72,12 +72,16 @@ const SOURCE_NOTICE =
 const COURSE_NOTICE =
   "공공기관의 무료 온라인 강의와 영상입니다. 질문과 관련이 있으면 답변 끝에 제목과 링크를 함께 소개해 주세요.";
 
-/** The free courses that go with these documents, each once; no block when there is none. */
-function courseBlock(docs: readonly DocumentMeta[]): string[] {
+/**
+ * The free courses that go with these documents and whose subject is named in `about`, each
+ * once. A document alone is not enough: a question about something else can find it too.
+ */
+function courseBlock(docs: readonly DocumentMeta[], about: string): string[] {
   const titles = new Map<FreeCourse, Set<string>>();
   for (const doc of docs) {
     const course = freeCourse(doc.docKey);
-    if (course) titles.set(course, (titles.get(course) ?? new Set()).add(doc.title));
+    if (course?.subject.test(about))
+      titles.set(course, (titles.get(course) ?? new Set()).add(doc.title));
   }
   if (titles.size === 0) return [];
   return [
@@ -121,7 +125,14 @@ export function searchText(
   if (entries.length === 0) {
     return "관련 내용을 찾지 못했습니다. 다른 낱말로 다시 검색하거나 list_guides로 문서 목록을 확인해 주세요.";
   }
-  return [SOURCE_NOTICE, ...entries, ...courseBlock(found.map(({ doc }) => doc))].join("\n\n");
+  return [
+    SOURCE_NOTICE,
+    ...entries,
+    ...courseBlock(
+      found.map(({ doc }) => doc),
+      query,
+    ),
+  ].join("\n\n");
 }
 
 export function listText(
@@ -159,7 +170,7 @@ export function guideText(doc: DocumentMeta): string {
     `이용 조건: ${mcpRights(doc)}`,
     shownHere(doc) ? `원문 보기: ${documentLink(doc)}` : `문서 페이지: ${documentLink(doc)}`,
   ].join("\n");
-  return [info, ...courseBlock([doc])].join("\n\n");
+  return [info, ...courseBlock([doc], doc.title)].join("\n\n");
 }
 
 export type McpRefusal = "off" | "hour" | "day" | "error" | "not_found";

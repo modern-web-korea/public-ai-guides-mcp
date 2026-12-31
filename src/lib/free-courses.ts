@@ -7,6 +7,8 @@ export type FreeCourse = {
   body: string;
   links: readonly { label: string; url: string }[];
   docKeys: readonly string[];
+  /** Its subject. MCP adds the course only when the question names it; keep it narrow. */
+  subject: RegExp;
 };
 
 export const FREE_COURSES: readonly FreeCourse[] = [
@@ -28,6 +30,9 @@ export const FREE_COURSES: readonly FreeCourse[] = [
       "pipc-agentic-2026-12",
       "mohw-health-data-2025-12",
     ],
+    // A word before it must be one of these: 국가명 정보, 평가 명령 and 장비식별 are other subjects.
+    subject:
+      /(?:(?<!\p{L})|(?<=정보|데이터|ai|ㆍ))(?:가명\s*(?:정보|처리|화|데이터|결합|[·ㆍ・,/]\s*익명|으로\s*처리)|비식별)/iu,
   },
   {
     // Checked 2026-12-31: both pages show the video (5:17 and 6:52) without signing in.
@@ -44,6 +49,9 @@ export const FREE_COURSES: readonly FreeCourse[] = [
       },
     ],
     docKeys: ["krds-uiux-2025-08", "krds-site"],
+    // "디자인 시스템" alone can mean how to design any system.
+    subject:
+      /krds|(?:정부|공공(?:\s*기관)?)\s*디자인\s*시스템|\b(?:ui\s*(?:(?:[/·ㆍ・,&-]|와|및)\s*)?ux|ux\s*(?:(?:[/·ㆍ・,&-]|와|및)\s*)?ui)/i,
   },
   {
     // Checked 2026-12-31: the institute's own channel, 9:35, made for this very guideline.
@@ -51,6 +59,7 @@ export const FREE_COURSES: readonly FreeCourse[] = [
     body: "식품의약품안전평가원이 가이드라인의 이해를 돕기 위해 만든 영상입니다. 길이는 약 10분이고 로그인 없이 볼 수 있습니다.",
     links: [{ label: "영상 보러 가기", url: "https://www.youtube.com/watch?v=13PRP6FDRh8" }],
     docKeys: ["mfds-llm-device-2026-06"],
+    subject: /의료\s*기기/,
   },
   {
     // Checked 2026-12-31: fee 무료, applications 2026-01-01 to 2027-12-31. Check again after that.
@@ -64,6 +73,7 @@ export const FREE_COURSES: readonly FreeCourse[] = [
       },
     ],
     docKeys: ["kcc-dispute-2025-06"],
+    subject: /저작(?:권|물|자|재산|인격)/,
   },
 ];
 

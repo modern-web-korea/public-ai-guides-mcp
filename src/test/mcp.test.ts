@@ -482,7 +482,7 @@ describe("free courses", () => {
     const text = searchText(
       [found(a, 1), found("open", 2), found(b, 3), found(a, 4), found(c, 5)],
       docs,
-      "가명정보",
+      "KRDS 화면에서 가명정보 다루기",
     );
     expect(count(text, "무료 강의 안내")).toBe(1);
     expect(count(text, `강의: ${pseudonym.title}`)).toBe(1);
@@ -497,14 +497,76 @@ describe("free courses", () => {
   it("adds nothing for documents without a course or beyond the listed results", async () => {
     const key = pseudonym?.docKeys[0] ?? "";
     const hits = [...Array.from({ length: 8 }, (_, i) => found("open", i + 1)), found(key, 9)];
-    expect(searchText(hits, [doc("open"), doc(key)], "개인정보")).not.toContain("무료 강의 안내");
-    expect((await call("search_guides", { query: "개인정보" })).text).not.toContain("무료 강의");
+    expect(searchText(hits, [doc("open"), doc(key)], "가명정보")).not.toContain("무료 강의 안내");
+    expect((await call("search_guides", { query: "가명정보" })).text).not.toContain("무료 강의");
     expect((await call("get_guide", { doc_key: "open" })).text).not.toContain("무료 강의");
   });
 
-  it("ends the details of a guide with its course", async () => {
+  it("adds a course only when the question names its subject", () => {
+    const all = FREE_COURSES.flatMap((course) => course.docKeys);
+    const titles = (query: string) => {
+      // Every document with a course is found, so only the question decides.
+      const texts = FREE_COURSES.map(({ docKeys: [key = ""] }) => key);
+      const text = searchText(
+        texts.map((key) => found(key, 1)),
+        all.map((key) => doc(key)),
+        query,
+      );
+      return FREE_COURSES.filter(({ title }) => text.includes(title)).map(
+        ({ docKeys }) => docKeys[0],
+      );
+    };
+    for (const query of [
+      "가명정보 결합 절차",
+      "가명 처리 방법",
+      "가명·익명처리 차이",
+      "가명ㆍ익명 처리",
+      "익명ㆍ가명처리",
+      "개인정보를 가명으로 처리하려면",
+      "개인정보가명처리",
+      "가명결합 신청",
+      "비식별 조치 기준",
+    ]) {
+      expect(titles(query), query).toEqual(["pipc-pseudonym-2026-03"]);
+    }
+    for (const query of [
+      "krds 버튼 규칙",
+      "공공 웹사이트 UI/UX 기준",
+      "UX/UI 가이드",
+      "UI와 UX",
+      "UIㆍUX 원칙",
+      "공공기관 디자인 시스템",
+      "정부 디자인 시스템",
+    ]) {
+      expect(titles(query), query).toEqual(["krds-uiux-2025-08"]);
+    }
+    expect(titles("챗봇이 의료기기에 해당하나요?")).toEqual(["mfds-llm-device-2026-06"]);
+    for (const query of [
+      "AI로 만든 그림의 저작권은 누구에게 있나요?",
+      "저작재산권 침해",
+      "저작자 표시",
+    ]) {
+      expect(titles(query), query).toEqual(["kcc-dispute-2025-06"]);
+    }
+    for (const query of [
+      "고객 상담 기록을 생성형 AI에 입력해도 되나요?",
+      "에이전트에게 결제를 맡겨도 되나요?",
+      "국가명 정보 표기",
+      "영향 평가 명령 절차",
+      "장비식별 번호",
+      "멀티에이전트 디자인 시스템 구축",
+      "공공기관용 멀티에이전트 디자인 시스템 구축",
+      "보건의료데이터 활용 절차",
+    ]) {
+      expect(titles(query), query).toEqual([]);
+    }
+  });
+
+  it("ends the details of a guide with its course when the title names the subject", async () => {
     const key = pseudonym?.docKeys[0] ?? "";
-    fixtures.document.mockResolvedValue(doc(key));
+    fixtures.document.mockResolvedValue(doc(key, { title: "에이전트 안내서" }));
+    expect((await call("get_guide", { doc_key: key })).text).not.toContain("무료 강의");
+    fixtures.document.mockResolvedValue(doc(key, { title: "가명정보 처리 가이드라인" }));
     const { text } = await call("get_guide", { doc_key: key });
     expect(text.trimEnd().endsWith(pseudonym?.links.at(-1)?.url ?? "none")).toBe(true);
   });
