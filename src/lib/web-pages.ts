@@ -5,7 +5,8 @@ import webPages from "../../data/web-pages.json";
 
 type WebPage = { label: string; url: string };
 
-function webPage(docKey: string, page: number): WebPage | undefined {
+/** The item of a website guide at that place; undefined for a PDF. */
+export function webPage(docKey: string, page: number): WebPage | undefined {
   const pages: Record<string, WebPage[]> = webPages;
   return Object.hasOwn(pages, docKey) ? pages[docKey]?.[page - 1] : undefined;
 }

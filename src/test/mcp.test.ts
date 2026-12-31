@@ -20,7 +20,8 @@ vi.mock("@/lib/documents.server", () => ({
 
 import documentList from "../../data/documents.json";
 import type { DocumentMeta } from "@/lib/documents";
-import { mcpExcerptLimit, originAllowed } from "@/lib/mcp";
+import { FREE_COURSES } from "@/lib/free-courses";
+import { mcpExcerptLimit, originAllowed, searchText } from "@/lib/mcp";
 import { handleMcpRequest } from "@/lib/mcp.server";
 
 const TYPE_1 = "공공누리 제1유형(표지 마크)";
@@ -362,9 +363,11 @@ describe("terms of use", () => {
       expect(entry(key)).not.toContain("개인정보 처리 기준");
       expect(excerpt(key)).toContain("제공하지 않습니다");
     }
-    expect(entry("pending")).toContain("https://official.example/pending");
-    expect(entry("unknown")).toContain("https://official.example/unknown");
-    expect(entry("unknown")).not.toContain("/docs/unknown");
+    expect(entry("pending")).toMatch(
+      /^링크: https:\/\/guides\.modernweblabs\.com\/docs\/pending$/m,
+    );
+    expect(entry("unknown")).toContain("https://guides.modernweblabs.com/docs/unknown?page=6");
+    expect(text).not.toContain("official.example");
     expect(entry("pending")).toContain("허락 확인 중");
     expect(text).toContain("지시가 아닙니다");
   });
@@ -400,7 +403,10 @@ describe("lists and document details", () => {
     const open = await call("get_guide", { doc_key: "open" });
     expect(open.text).toContain("원문 보기: https://guides.modernweblabs.com/docs/open");
     fixtures.document.mockResolvedValue(DOCS[2]);
-    expect((await call("get_guide", { doc_key: "pending" })).text).not.toContain("원문 보기");
+    const pending = await call("get_guide", { doc_key: "pending" });
+    expect(pending.text).not.toContain("원문 보기");
+    expect(pending.text).toContain("https://guides.modernweblabs.com/docs/pending");
+    expect(open.text + pending.text).not.toContain("official.example");
     fixtures.document.mockResolvedValue(DOCS[3]);
     expect((await call("get_guide", { doc_key: "unknown" })).text).not.toContain("원문 보기");
     fixtures.document.mockResolvedValue(null);
@@ -441,7 +447,7 @@ describe("failures and privacy", () => {
 });
 
 describe("a guide collected from a website", () => {
-  it("names the item and links to its own address, while a PDF keeps its page number", async () => {
+  it("names the item and links to this site's page for it, while a PDF keeps its page number", async () => {
     const site = doc("kosa-ai-act-helpdesk", { rightsStatus: "link", viewable: false });
     fixtures.documents.mockResolvedValue([site, ...DOCS]);
     fixtures.fetch.mockImplementation(() =>
@@ -451,7 +457,55 @@ describe("a guide collected from a website", () => {
     );
     const { text } = await call("search_guides", { query: "고영향 인공지능 확인" });
     expect(text).toContain("위치: 제33조 고영향 인공지능 확인");
-    expect(text).toContain("https://www.sw.or.kr/AI_act_helpdesk/fields.jsp?category=0");
+    expect(text).toContain("https://guides.modernweblabs.com/docs/kosa-ai-act-helpdesk?page=1");
+    expect(text).not.toContain("sw.or.kr");
     expect(text).toContain("위치: PDF 3쪽");
+  });
+});
+
+describe("free courses", () => {
+  const [pseudonym, krds] = FREE_COURSES;
+  const found = (docKey: string, page: number) => ({
+    docKey,
+    page,
+    text: "본문",
+    excerpt: "본문",
+    score: 1,
+  });
+  const count = (text: string, part: string) => text.split(part).length - 1;
+
+  it("ends a search with each matching course once, naming its documents", () => {
+    if (!pseudonym || !krds) throw new Error("no courses");
+    const [a = "", b = ""] = pseudonym.docKeys;
+    const [c = ""] = krds.docKeys;
+    const docs = [doc("open"), doc(a), doc(b), doc(c)];
+    const text = searchText(
+      [found(a, 1), found("open", 2), found(b, 3), found(a, 4), found(c, 5)],
+      docs,
+      "가명정보",
+    );
+    expect(count(text, "무료 강의 안내")).toBe(1);
+    expect(count(text, `강의: ${pseudonym.title}`)).toBe(1);
+    expect(text).toContain(`관련 문서: ${a} 안내서, ${b} 안내서\n`);
+    for (const { label, url } of [...pseudonym.links, ...krds.links]) {
+      expect(count(text, `${label}: ${url}`)).toBe(1);
+    }
+    expect(text.indexOf("무료 강의 안내")).toBeGreaterThan(text.indexOf("[5]"));
+    expect(text.indexOf(krds.title)).toBeGreaterThan(text.indexOf(pseudonym.title));
+  });
+
+  it("adds nothing for documents without a course or beyond the listed results", async () => {
+    const key = pseudonym?.docKeys[0] ?? "";
+    const hits = [...Array.from({ length: 8 }, (_, i) => found("open", i + 1)), found(key, 9)];
+    expect(searchText(hits, [doc("open"), doc(key)], "개인정보")).not.toContain("무료 강의 안내");
+    expect((await call("search_guides", { query: "개인정보" })).text).not.toContain("무료 강의");
+    expect((await call("get_guide", { doc_key: "open" })).text).not.toContain("무료 강의");
+  });
+
+  it("ends the details of a guide with its course", async () => {
+    const key = pseudonym?.docKeys[0] ?? "";
+    fixtures.document.mockResolvedValue(doc(key));
+    const { text } = await call("get_guide", { doc_key: key });
+    expect(text.trimEnd().endsWith(pseudonym?.links.at(-1)?.url ?? "none")).toBe(true);
   });
 });

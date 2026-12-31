@@ -17,6 +17,10 @@
 
 발췌는 공공누리 제1유형처럼 이용이 자유로운 문서에서 최대 800자, 공공누리 제4유형 문서에서 최대 160자입니다. 허락을 확인하고 있거나 이용 조건이 목록에 없는 문서는 본문을 보내지 않습니다.
 
+문서 링크는 모두 공공 AI 가이드 모음집의 문서 페이지로 연결됩니다. 본문을 보내지 않는 문서는 그 페이지에서 '공식 사이트에서 보기'를 누르면 원문을 볼 수 있습니다.
+
+찾은 문서와 관련된 공공기관 무료 강의가 있으면 결과 끝에 제목과 링크를 붙입니다. 강의 목록은 `src/lib/free-courses.ts`에 있습니다.
+
 ## 검색어가 전달되는 곳
 
 `search_guides`로 보낸 검색어는 문서를 찾기 위해 Lovable의 커넥터 게이트웨이를 거쳐 LlamaCloud로 전송됩니다. 위 표는 이 코드의 동작만 설명합니다. Lovable과 LlamaCloud, 연결한 AI 앱이 무엇을 기록하는지는 여기서 알 수 없습니다. 검색어에 개인정보를 넣지 마세요.
@@ -25,7 +29,7 @@
 
 공개본은 비공개 저장소의 운영 코드에서 스크립트로 만듭니다. 기준 커밋과 그 날짜는 `SOURCE.json`에 있습니다. 비공개 저장소의 커밋이라 외부에서는 열어 볼 수 없습니다. 공개본이 있다고 해서 운영 서버가 똑같은 코드를 실행한다는 사실까지 증명되지는 않습니다.
 
-- **그대로 복사한 파일:** `mcp.server.ts`, `mcp.ts`, `documents.ts`, `search.ts`, `web-pages.ts`, `client.server.ts`, `src/routes/mcp.ts`, `mcp.test.ts`, SQL 파일입니다.
+- **그대로 복사한 파일:** `mcp.server.ts`, `mcp.ts`, `documents.ts`, `free-courses.ts`, `search.ts`, `web-pages.ts`, `client.server.ts`, `src/routes/mcp.ts`, `mcp.test.ts`, SQL 파일입니다.
 - **필요한 부분만 옮긴 파일:** `search.server.ts`, `documents.server.ts`, `seo.ts`입니다. 웹사이트 검색과 원문 PDF 제공 코드는 뺐습니다. 옮긴 함수의 내용은 바꾸지 않았습니다.
 - **바꾼 코드:** LlamaCloud 색인 ID를 환경 변수 `LLAMACLOUD_INDEX_IDS`로 옮겼습니다.
 - **새로 쓴 파일:** DB 타입(`types.ts`)과 설정 파일입니다. DB 타입에는 이 코드가 쓰는 항목만 있습니다.
