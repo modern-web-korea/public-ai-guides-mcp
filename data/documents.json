@@ -243,5 +243,75 @@
     "doc_key": "cjwf-welfare-2026-11",
     "rights_status": "pending",
     "rights_note": "이용 조건 표시를 찾지 못함"
+  },
+  {
+    "doc_key": "law-pipa",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2026년 9월 11일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "law-pipa-decree",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2026년 12월 29일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "law-ai-act",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2026년 7월 21일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "law-ai-act-decree",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2026년 8월 20일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "rule-pipa-safety",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2026년 7월 1일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "law-copyright",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2027년 1월 1일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "law-network",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2026년 10월 2일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "law-credit-info",
+    "rights_status": "link",
+    "rights_note": "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다. 2026년 9월 11일에 시행된 본문에서 모든 조문을 실었고 부칙과 별표는 뺐습니다."
+  },
+  {
+    "doc_key": "std-ai-ethics-principles",
+    "rights_status": "allowed",
+    "rights_note": "공공누리 제1유형(과학기술정보통신부 게시물 표시)"
+  },
+  {
+    "doc_key": "std-ai-ethics-2020",
+    "rights_status": "allowed",
+    "rights_note": "공공누리 제1유형(과학기술정보통신부 게시물 표시)"
+  },
+  {
+    "doc_key": "std-owasp-llm",
+    "rights_status": "link",
+    "rights_note": "CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/). 출처: OWASP GenAI Security Project, OWASP Top 10 for LLM Applications 2026. 영어 원문에서 머리말과 공격 시나리오, 참고 문헌을 빼고 항목별로 나눴습니다. 실은 문장은 고치지 않았습니다."
+  },
+  {
+    "doc_key": "std-owasp-agentic",
+    "rights_status": "link",
+    "rights_note": "CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/). 출처: OWASP GenAI Security Project, OWASP Top 10 for Agentic Applications 2026. 영어 원문에서 공격 시나리오와 참고 문헌, 부록을 빼고 항목별로 나눴습니다. 실은 문장은 고치지 않았습니다."
+  },
+  {
+    "doc_key": "std-nist-ai-rmf",
+    "rights_status": "link",
+    "rights_note": "NIST 간행물 이용 조건에 따라 다시 싣습니다. National Institute of Standards and Technology (2023), Artificial Intelligence Risk Management Framework (AI RMF 1.0), NIST AI 100-1, National Institute of Standards and Technology, Gaithersburg, MD, https://doi.org/10.6028/NIST.AI.100-1 (Accessed January 1, 2027). Republished courtesy of the National Institute of Standards and Technology. 영어 원문에서 요약과 4장, 부록 D, 그림을 빼고 항목별로 나눴습니다."
+  },
+  {
+    "doc_key": "std-eu-ai-act",
+    "rights_status": "link",
+    "rights_note": "CC BY 4.0(https://creativecommons.org/licenses/by/4.0/). 출처: © European Union, EUR-Lex, 2026년 7월 27일 통합본(02024R1689-20260727). 영어 원문에서 주요 조문과 부속서를 골라 항목별로 나누고 개정 표시 기호를 뺐습니다. 관보에 실린 원문만 법적 효력이 있습니다."
   }
 ]

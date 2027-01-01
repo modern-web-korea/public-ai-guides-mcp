@@ -15,7 +15,11 @@ export const TOPICS = [
   "사회복지",
   "금융",
   "보건의료",
+  "법령·기준",
 ] as const;
+
+/** Laws and standards that guides cite. A document with only this topic is not a guide. */
+export const REFERENCE_TOPIC: (typeof TOPICS)[number] = "법령·기준";
 
 export const SORT_LATEST = "latest";
 export const SORT_PUBLISHER = "publisher";
@@ -40,6 +44,24 @@ export type DocumentMeta = {
   /** Rights allow showing the original AND a file is stored. */
   viewable: boolean;
 };
+
+/** Cited laws and standards: kept out of the default list, institutions, NEW badge and notices. */
+export function isReferenceOnly(doc: Pick<DocumentMeta, "topics">): boolean {
+  return doc.topics.length > 0 && doc.topics.every((topic) => topic === REFERENCE_TOPIC);
+}
+
+/** How the terms of a law begin: 저작권법 제7조 leaves laws unprotected. */
+const LAW_TERMS = "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령";
+
+/** A law's `published` is the day the indexed version took effect, not a publication day. */
+export function isLaw(doc: Pick<DocumentMeta, "rightsNote">): boolean {
+  return doc.rightsNote.startsWith(LAW_TERMS);
+}
+
+/** The date as readers see it: "2026-12", or "시행 2026-10-02" for a law. */
+export function shownDate(doc: Pick<DocumentMeta, "published" | "rightsNote">): string {
+  return doc.published && isLaw(doc) ? `시행 ${doc.published}` : doc.published;
+}
 
 /** Rights statuses under which the original PDF may be shown. */
 export function rightsAllowOriginal(status: string): boolean {
@@ -92,6 +114,14 @@ export function isNewDocument(published: string, today: string): boolean {
   return age >= 0 && age < NEW_DAYS;
 }
 
+/** The NEW badge is for guides: a law taking effect is not a new guide. */
+export function showsNewBadge(
+  doc: Pick<DocumentMeta, "published" | "topics" | "rightsNote">,
+  today: string,
+): boolean {
+  return !isReferenceOnly(doc) && !isLaw(doc) && isNewDocument(doc.published, today);
+}
+
 export function sortDocuments(docs: DocumentMeta[], sort: string): DocumentMeta[] {
   const byLatest = (a: DocumentMeta, b: DocumentMeta) => {
     // Undated documents go last; within a month, a date without a day follows the full dates.
@@ -111,8 +141,11 @@ export function sortDocuments(docs: DocumentMeta[], sort: string): DocumentMeta[
   return sorted;
 }
 
+/** Without a topic only guides are listed; laws and standards show under their own topic. */
 export function filterByTopic(docs: DocumentMeta[], topic: string | undefined): DocumentMeta[] {
-  if (!topic || !(TOPICS as readonly string[]).includes(topic)) return docs;
+  if (!topic || !(TOPICS as readonly string[]).includes(topic)) {
+    return docs.filter((d) => !isReferenceOnly(d));
+  }
   return docs.filter((d) => d.topics.includes(topic));
 }
 

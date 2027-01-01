@@ -6,6 +6,8 @@ import { processResultsWithText, type SearchHitWithText } from "./search";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/llamacloud";
 
+// The fourth holds laws and standards only: apart, so they use none of the TOP_K pages asked of the
+// guides' indexes. Merged results are ordered by score, so an article can rank above a guide.
 // Changed for this repository: the site lists its index ids here. Without any, searches fail.
 const INDEX_IDS = (process.env["LLAMACLOUD_INDEX_IDS"] ?? "")
   .split(",")
@@ -78,7 +80,7 @@ async function queryIndexes(
   lovableKey: string,
   connectionKey: string,
 ): Promise<unknown[] | null> {
-  // One quota charge by the caller, three independent requests here. Merge before the
+  // One quota charge by the caller, one independent request per index here. Merge before the
   // deduplication, ranking and per-document cap so no index gets priority.
   const indexes = await Promise.all(
     INDEX_IDS.map(async (indexId, position) => {

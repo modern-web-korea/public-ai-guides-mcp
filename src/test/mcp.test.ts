@@ -26,6 +26,7 @@ import { handleMcpRequest } from "@/lib/mcp.server";
 
 const TYPE_1 = "공공누리 제1유형(표지 마크)";
 const TYPE_4 = "공공누리 제4유형(출처표시, 상업적 이용금지, 변경금지). 원문을 그대로 제공합니다.";
+const LAW = "저작권법 제7조에 따라 자유롭게 이용할 수 있는 법령입니다.";
 const doc = (docKey: string, extra: Partial<DocumentMeta> = {}): DocumentMeta => ({
   docKey,
   title: `${docKey} 안내서`,
@@ -53,6 +54,15 @@ const DOCS = [
     viewable: false,
     publisher: "행정안전부",
     topics: ["디자인"],
+  }),
+  doc("law", {
+    title: "보호법",
+    publisher: "소관부처",
+    published: "2026-09-11",
+    rightsStatus: "link",
+    rightsNote: LAW,
+    viewable: false,
+    topics: ["법령·기준"],
   }),
 ];
 const page = (name: string) => `${name}본문 ` + "개인정보 처리 기준을 설명합니다. ".repeat(100);
@@ -230,7 +240,7 @@ describe("limits", () => {
   it("counts once with its own limit, asks each index once and stores no question", async () => {
     expect((await call("search_guides", { query: "  개인정보 처리  " })).isError).toBe(false);
     expect(fixtures.rpc.mock.calls).toEqual([["consume_mcp_quota"]]);
-    expect(fixtures.fetch).toHaveBeenCalledTimes(3);
+    expect(fixtures.fetch).toHaveBeenCalledTimes(4);
     expect(JSON.parse(fixtures.fetch.mock.calls[0]?.[1].body).query).toBe("개인정보 처리");
     expect(fixtures.from).not.toHaveBeenCalled();
   });
@@ -337,6 +347,32 @@ describe("terms of use", () => {
     expect(limit("allowed", "공공누리 제2유형(출처표시, 상업적 이용금지)")).toBe(0);
     expect(limit("granted", "서면 허락")).toBe(0);
     expect(limit("link", "공식 사이트 링크만 제공")).toBe(0);
+  });
+
+  it("opens a link-only document for a law and for nothing else", () => {
+    const limit = (rightsStatus: DocumentMeta["rightsStatus"], rightsNote: string) =>
+      mcpExcerptLimit({ rightsStatus, rightsNote });
+    expect(limit("link", LAW)).toBe(800);
+    expect(limit("pending", LAW)).toBe(0);
+    expect(limit("granted", LAW)).toBe(0);
+    for (const note of ["", TYPE_1, TYPE_4, `무단전재 금지. ${LAW}`, "저작권법 제7조"]) {
+      expect(limit("link", note), note).toBe(0);
+    }
+    for (const { doc_key, rights_status, rights_note } of documentList) {
+      if (rights_status === "allowed" || rights_note.startsWith(LAW.slice(0, -4))) continue;
+      const status = rights_status as DocumentMeta["rightsStatus"];
+      expect(limit(status, rights_note), doc_key).toBe(0);
+    }
+  });
+
+  it("says that a law's date is its day of effect", () => {
+    const text = searchText(
+      [{ docKey: "law", page: 1, excerpt: "", text: page("law") }],
+      DOCS,
+      "개인정보",
+    );
+    expect(text).toContain("보호법 · 소관부처 · 시행 2026-09-11");
+    expect(text).toMatch(/^발췌: .*개인정보 처리 기준/m);
   });
 
   it("gives a passage for every document in the list that may be shown", () => {

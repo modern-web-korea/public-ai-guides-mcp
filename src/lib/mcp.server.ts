@@ -73,7 +73,7 @@ function createServer(): McpServer {
     {
       title: "공공 AI 가이드 검색",
       description:
-        "한국 공공기관의 AI 안내서에서 질문과 관련된 쪽을 찾습니다. 문서 제목, 기관, 위치(쪽 번호나 항목 이름), 이용 조건, 링크와 짧은 발췌를 최대 8개 돌려줍니다. 관련된 공공기관 무료 강의가 있으면 결과 끝에 함께 알려 줍니다. 한국어 질문이나 핵심 낱말로 검색하세요.",
+        "한국 공공기관의 AI 안내서와 여기에 자주 인용되는 법령·기준에서 질문과 관련된 쪽이나 조문을 찾습니다. 문서 제목, 기관, 위치(쪽 번호나 항목 이름), 이용 조건, 링크와 짧은 발췌를 최대 8개 돌려줍니다. 관련된 공공기관 무료 강의가 있으면 결과 끝에 함께 알려 줍니다. 한국어 질문이나 핵심 낱말로 검색하세요.",
       inputSchema: z.object({
         query: z
           .string()
@@ -97,7 +97,7 @@ function createServer(): McpServer {
     {
       title: "공공 AI 가이드 목록",
       description:
-        "자료실에 있는 안내서의 제목, 기관, 발행 시기, 주제와 소개를 돌려줍니다. 주제나 기관으로 좁힐 수 있습니다.",
+        "자료실에 있는 안내서와 법령·기준의 제목, 기관, 발행 시기(법령은 시행일), 주제와 소개를 돌려줍니다. 주제나 기관으로 좁힐 수 있습니다.",
       inputSchema: z.object({
         topic: z.enum(TOPICS).optional().describe("주제"),
         publisher: z.string().max(100).optional().describe("기관 이름 또는 이름의 일부"),

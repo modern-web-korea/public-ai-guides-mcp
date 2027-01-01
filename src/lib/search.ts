@@ -16,6 +16,8 @@ export type SearchResultItem = SearchHit & {
   officialUrl: string;
   /** True when the viewer may open this document at the page. */
   viewable: boolean;
+  /** Only for a law: the day the indexed version took effect. */
+  effective?: string;
 };
 
 export type SearchResponse =
