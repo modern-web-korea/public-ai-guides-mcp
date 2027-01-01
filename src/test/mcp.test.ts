@@ -21,7 +21,7 @@ vi.mock("@/lib/documents.server", () => ({
 import documentList from "../../data/documents.json";
 import type { DocumentMeta } from "@/lib/documents";
 import { FREE_COURSES } from "@/lib/free-courses";
-import { mcpExcerptLimit, originAllowed, searchText } from "@/lib/mcp";
+import { MCP_INSTRUCTIONS, mcpExcerptLimit, originAllowed, searchText } from "@/lib/mcp";
 import { handleMcpRequest } from "@/lib/mcp.server";
 
 const TYPE_1 = "공공누리 제1유형(표지 마크)";
@@ -485,6 +485,9 @@ describe("free courses", () => {
       "KRDS 화면에서 가명정보 다루기",
     );
     expect(count(text, "무료 강의 안내")).toBe(1);
+    expect(text).toContain("이용자가 직접 한 질문의 주제와 맞을 때만");
+    expect(text).toContain("덧붙인 검색어에만 맞으면 소개하지 마세요");
+    expect(MCP_INSTRUCTIONS).toContain("이용자가 직접 한 질문의 주제와 맞을 때만");
     expect(count(text, `강의: ${pseudonym.title}`)).toBe(1);
     expect(text).toContain(`관련 문서: ${a} 안내서, ${b} 안내서\n`);
     for (const { label, url } of [...pseudonym.links, ...krds.links]) {
