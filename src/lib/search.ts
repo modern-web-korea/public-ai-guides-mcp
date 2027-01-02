@@ -1,5 +1,7 @@
 // Pure search-result processing. Runs on the server; kept free of I/O so it can be tested.
 
+import { webPage } from "./web-pages";
+
 export const MAX_QUERY_LENGTH = 200;
 export const MAX_EXCERPT_LENGTH = 160;
 export const MIN_RERANK_SCORE = 0.1;
@@ -21,9 +23,142 @@ export type SearchResultItem = SearchHit & {
 };
 
 export type SearchResponse =
-  | { status: "ok"; results: SearchResultItem[]; /** Id of the stored question, when it was stored. */ searchId?: string }
+  | {
+      status: "ok";
+      results: SearchResultItem[];
+      /** Id of the stored question, when it was stored. */
+      searchId?: string;
+      /** Only when the first lookup used an accepted correction. */
+      correctedQuestion?: string;
+    }
   | { status: "rate_limited" }
   | { status: "error" };
+
+/** Match public titles and the official short names in parentheses, ignoring spacing. */
+function namedLaws(
+  query: string,
+  laws: ReadonlyMap<string, string>,
+  nearestOnly = false,
+): Set<string> {
+  const compact = query.replace(/[\s「」『』“”‘’"']/g, "");
+  const matches = new Map<string, number>();
+  for (const [key, title] of laws) {
+    // "…법령" can refer to both the act and its implementing decree.
+    const names = title
+      .replace(/\s/g, "")
+      .split(/[()]/)
+      .filter(Boolean)
+      .flatMap((name) =>
+        name.endsWith("법시행령") ? [name, name.replace(/시행령$/, "령")] : [name],
+      );
+    for (const name of names) {
+      for (let i = compact.indexOf(name); i >= 0; i = compact.indexOf(name, i + name.length)) {
+        if (/^(시행령|시행규칙|고시)/.test(compact.slice(i + name.length))) continue;
+        matches.set(key, Math.max(i, matches.get(key) ?? -1));
+      }
+    }
+  }
+  const nearest = Math.max(...matches.values());
+  return new Set([...matches.keys()].filter((key) => !nearestOnly || matches.get(key) === nearest));
+}
+
+/** Keep the public list in score order. Reserve space within the model's existing budget
+ * for retrieved articles, never adding a page that failed the score or visibility checks.
+ * Return the original one-based list numbers, which need not be consecutive. */
+export function answerSourceNumbers(
+  hits: readonly SearchHit[],
+  laws: ReadonlyMap<string, string>,
+  query: string,
+  limit: number,
+): Set<number> {
+  const named = namedLaws(query, laws);
+  const relevant = new Set(named);
+  const otherRule = /시행규칙|(?<![가-힣])고시/;
+  if (!named.size && !otherRule.test(query)) {
+    for (const hit of hits.slice(0, limit)) {
+      if (laws.has(hit.docKey)) continue;
+      for (const key of namedLaws(hit.excerpt, laws)) {
+        const title = laws.get(key)?.split("(")[0];
+        if (query.includes("시행령") && title && !title.endsWith("시행령")) {
+          for (const decree of namedLaws(`${title} 시행령`, laws)) relevant.add(decree);
+        } else relevant.add(key);
+      }
+    }
+    if (
+      !relevant.size &&
+      /법령|법률|법적|시행령|제\s*\d+\s*조|위법|합법|처벌|의무(?!기록)/.test(query)
+    ) {
+      for (const [key, title] of laws) {
+        if (!query.includes("시행령") || title.includes("시행령")) relevant.add(key);
+      }
+    }
+  }
+  // Bind each article to the law named just before it. Consecutive articles
+  // without a new title refer to the same law.
+  const requested = new Set<string>();
+  let start = 0;
+  let scope = named.size > 1 ? new Set<string>() : relevant;
+  // Distinguish 제31조의2 from a possessive 의 followed by a count or paragraph.
+  const articles =
+    /(?<!\d)제?\s*(\d+\s*조(?!건|치|사|직|정|성)(?:\s*의\s*\d+(?!\d|\s*(?:항(?!목)|호|목|가지|년|월|번째|단계|[일명건개](?=\s|$|[를의가는]))))?)/g;
+  for (const match of query.matchAll(articles)) {
+    if (
+      !match[0].startsWith("제") &&
+      /^\s*원(?!문|칙)/.test(query.slice(match.index + match[0].length))
+    )
+      continue;
+    const context = query.slice(start, match.index);
+    const names = namedLaws(context, laws, true);
+    if (names.size || otherRule.test(context)) scope = names;
+    // An unlisted act's decree must not inherit the previous act's articles.
+    if (!names.size && /(?<!같은\s*|동\s*)법(?:률)?[」』"’”']?\s*시행령/.test(context))
+      scope = new Set();
+    if (/시행령(?:의|상)?\s*$/.test(context) && scope.size === 1) {
+      const [parent] = scope;
+      const title = laws.get(parent!)?.split("(")[0];
+      if (title && !title.endsWith("시행령")) {
+        scope = namedLaws(`${title} 시행령`, laws);
+        for (const key of scope) relevant.add(key);
+      }
+    }
+    const article = "제" + match[1]!.replace(/\s/g, "");
+    for (const key of scope) requested.add(`${key}#${article}`);
+    start = match.index + match[0].length;
+  }
+  const firstByArticle = new Map<string, number>();
+  const firstByLaw = new Map<string, number>();
+  const exact: number[] = [];
+  const candidates: number[] = [];
+  hits.forEach(({ docKey, page }, i) => {
+    if (!relevant.has(docKey)) return;
+    candidates.push(i + 1);
+    if (!firstByLaw.has(docKey)) firstByLaw.set(docKey, i + 1);
+    // The page index is not the article number. A single article can span several hits.
+    const article = webPage(docKey, page)?.label.split("(")[0];
+    const key = `${docKey}#${article}`;
+    if (requested.has(key)) {
+      exact.push(i + 1);
+      if (!firstByArticle.has(key)) firstByArticle.set(key, i + 1);
+    }
+  });
+  // Cover distinct requested articles before continuations, then distinct named laws.
+  const priority = [...firstByArticle.values(), ...exact, ...firstByLaw.values(), ...candidates];
+  const selected = new Set<number>();
+  // Without a title, a number alone may match many unrelated statutes. Only
+  // expand the reservation when all matching articles point to the same law.
+  const oneLaw = new Set(exact.map((n) => hits[n - 1]?.docKey)).size === 1;
+  const reserve = Math.max(
+    named.size ? 2 : 1,
+    named.size || oneLaw ? firstByArticle.size : 0,
+    named.size && !requested.size ? firstByLaw.size : 0,
+  );
+  for (const n of priority) {
+    if (selected.size >= Math.min(limit, reserve)) break;
+    selected.add(n);
+  }
+  for (let n = 1; selected.size < limit && n <= hits.length; n++) selected.add(n);
+  return selected;
+}
 
 /**
  * What follows a picture description on the same line. The description itself is always
